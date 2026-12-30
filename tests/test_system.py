@@ -80,7 +80,7 @@ def fake_llm(system, user):
     if "مراجع قانوني" in system: return '{"findings": ["ملاحظة"]}'
     if "وكيل بحث" in system:
         return '{"action": "finish", "note": "انتهى"}' if "web:" in user else '{"action": "web"}'
-    if "صائغ" in system: return '{"text": "مبلغ 999999"}'
+    if "صائغ" in system: return '{"sections": {"الوقائع": "مبلغ 999999"}}'
     return '{"problems": []}'
 
 def test_llm_agents_choose_tools_and_cannot_invent_facts(monkeypatch):
@@ -173,3 +173,19 @@ def test_web_type_selection_changes_fields(monkeypatch):
     at.selectbox(key="sample_contract").set_value("مثال مكتمل").run()
     at.button[0].click().run()
     assert not at.exception and at.session_state.result["status"] == "pending_approval"
+
+def test_drafter_uses_one_call_per_pass(monkeypatch):
+    calls = []
+    monkeypatch.setenv("LLM_API_KEY", "x")
+    monkeypatch.setattr(llm, "ask", lambda s, u: calls.append(s) or "{}")
+    run(sample("contract.txt"), doc_type="contract")
+    assert sum("صائغ" in c for c in calls) == 1
+
+def test_stops_calling_model_after_first_failure(monkeypatch):
+    calls = []
+    def boom(*a):
+        calls.append(1)
+        raise TimeoutError
+    monkeypatch.setenv("LLM_API_KEY", "x")
+    monkeypatch.setattr(llm, "ask", boom)
+    assert run(sample("good.txt"))["status"] == "pending_approval" and len(calls) == 1

@@ -47,7 +47,7 @@ To adapt the platform: regulations in `data/regulations.json`, document types, f
 | Reviewer | Executes the plan; optionally asks an LLM for contradictions |
 | Citation Verifier | Looks up every cited article in the SQLite database |
 | Drafter | Fills the approved memo template and applies feedback |
-| Critic | Reviews the draft and sends it back (max 2 revisions) |
+| Critic | Reviews the draft and sends it back (max 1 revision) |
 
 With an LLM key, the Planner, Reviewer, Researcher, Drafter and Critic reason with the model, and the Researcher chooses its own tool (database or Tavily) in a loop. The Guard, citation verification and approval rules stay deterministic, and model rewrites that change numbers or citations are rejected. Without a key the CLI runs rule-based.
 

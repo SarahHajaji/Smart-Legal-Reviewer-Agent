@@ -12,15 +12,15 @@ def ask(system: str, user: str) -> str:
         f"{base}/chat/completions", data=json.dumps(body).encode(),
         headers={"Authorization": f"Bearer {os.environ['LLM_API_KEY']}",
                  "Content-Type": "application/json", "User-Agent": "smart-legal-reviewer/1.0"})
-    for attempt in range(3):
+    for attempt in range(2):
         try:
-            with urllib.request.urlopen(req, timeout=60) as r:
+            with urllib.request.urlopen(req, timeout=20) as r:
                 return json.load(r)["choices"][0]["message"]["content"].strip()
         except urllib.error.HTTPError as e:
-            if e.code not in (429, 500, 502, 503) or attempt == 2:
+            if e.code not in (429, 500, 502, 503) or attempt == 1:
                 raise
             try:
                 wait = float(e.headers.get("retry-after"))
             except (TypeError, ValueError):
                 wait = 5 * (attempt + 1)
-            time.sleep(min(wait, 20))
+            time.sleep(min(wait, 5))

@@ -50,6 +50,10 @@ def load_sample():
     reset()
 
 st.selectbox("مثال جاهز (اختياري)", SAMPLES, key=f"sample_{doc_type}", on_change=load_sample)
+def run_with_spinner(text, role, doc_type):
+    with st.spinner("جاري المراجعة..."):
+        return run(text, role, doc_type)
+
 with st.sidebar.expander("المواد المعتمدة"):
     for row in json.loads(tools.DATA.read_text(encoding="utf-8")):
         st.write(f"**المادة ({row['number']}) من {row['law']}**: {row['text']}")
@@ -59,7 +63,7 @@ if st.button("راجع وصغ المسودة", type="primary"):
     text = "\n".join(f"{k}: {v}" for k, v in values.items() if v.strip())
     for key in ("result", "approved"):
         st.session_state.pop(key, None)
-    st.session_state.result = run(text, role, doc_type)
+    st.session_state.result = run_with_spinner(text, role, doc_type)
 
 def agent_panel(run_id):
     rows = [json.loads(l) for l in observability.LOG_FILE.read_text(encoding="utf-8").splitlines()]

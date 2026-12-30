@@ -195,8 +195,8 @@ def drafter(state):
                 seen.add(norm)
             fields[key] = "".join(kept).strip()
     notes = state.get("feedback") or []
-    for key in (k for k in kind["body"] if k != "الأسانيد" and fields.get(k)):
-        fields[key] = brain.rewrite(state, fields[key], notes)
+    sections = {k: fields[k] for k in kind["body"] if k != "الأسانيد" and fields.get(k)}
+    fields.update(brain.rewrite(state, sections, notes))
     for c in state["citations"]:
         if not c["verified"]:
             pattern = rf"(المادة\s*\(?\s*{c['article']}\s*\)?\s*من\s+{re.escape(c['law'])})"
