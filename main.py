@@ -2,6 +2,7 @@ import argparse, getpass, os, sys
 from pathlib import Path
 
 import security
+from doctypes import TYPES
 from graph import approve, run
 
 def load_env(path=Path(__file__).parent / ".env"):
@@ -16,6 +17,7 @@ def main():
     p = argparse.ArgumentParser(description="مراجعة وصياغة المستندات القانونية")
     p.add_argument("file")
     p.add_argument("--role", default="author", choices=list(security.ROLES))
+    p.add_argument("--type", default="memo", choices=list(TYPES))
     a = p.parse_args()
     if a.role in security.ROLE_CODES and not security.authenticate(a.role, getpass.getpass("Access code: ")):
         sys.exit("Access denied")
@@ -23,7 +25,7 @@ def main():
         text = Path(a.file).read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as e:
         sys.exit(f"تعذرت قراءة الملف: {type(e).__name__}")
-    r = run(text, a.role)
+    r = run(text, a.role, a.type)
     print("الحالة:", r["status"])
     for issue in r.get("issues", []):
         print(" -", issue)

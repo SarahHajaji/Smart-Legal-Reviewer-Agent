@@ -140,3 +140,44 @@ def test_llm_retries_on_rate_limit(monkeypatch):
     monkeypatch.setattr(urllib.request, "urlopen", fake)
     monkeypatch.setattr(time, "sleep", lambda s: None)
     assert llm.ask("a", "b") == "ok" and len(calls) == 2
+
+@pytest.mark.parametrize("kind", ["contract", "agreement", "report", "general"])
+def test_other_document_types(kind):
+    r = run(sample(f"{kind}.txt"), doc_type=kind)
+    assert r["status"] == "pending_approval" and r["metrics"]["citation_accuracy_pct"] is None
+    assert not any("الطرف المعني" in i or "No citation" in i or "mismatch" in i for i in r["issues"])
+    assert approve(r, r["draft"], "reviewer", True)[0] == "approved"
+
+def test_contract_missing_and_recommended_sections():
+    text = sample("contract.txt").replace("المدة: سنة من تاريخ التوقيع.\n", "")
+    r = run(text, doc_type="contract")
+    assert r["status"] == "needs_fix" and "Missing field: المدة" in r["issues"]
+    assert "Recommended section missing: تسوية النزاعات" in r["issues"]
+
+def test_fake_citation_blocks_any_type():
+    r = run(sample("contract.txt") + "الأسانيد: المادة (99) من نظام الأموال.\n", doc_type="contract")
+    assert r["status"] == "needs_fix" and r["metrics"]["citation_accuracy_pct"] == 0
+
+def test_unknown_type_and_injection_are_blocked():
+    assert run(sample("good.txt"), doc_type="x")["status"] == "blocked"
+    assert run(sample("injection.txt"), doc_type="general")["status"] == "blocked"
+
+def test_party_names_are_hidden_from_llm(monkeypatch):
+    seen = []
+    monkeypatch.setenv("LLM_API_KEY", "x")
+    monkeypatch.setattr(llm, "ask", lambda s, u: seen.append(u) or "{}")
+    run(sample("contract.txt"), doc_type="contract")
+    assert seen and not any("شركة الأفق" in u or "مؤسسة البيان" in u for u in seen)
+
+def test_web_type_selection_changes_fields(monkeypatch):
+    from streamlit.testing.v1 import AppTest
+    monkeypatch.chdir(ROOT)
+    monkeypatch.setenv("LLM_API_KEY", "x")
+    monkeypatch.setattr(llm, "ask", lambda *a: "{}")
+    at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30).run()
+    at.selectbox(key="doc_type").set_value("contract").run()
+    labels = [w.label for w in [*at.text_input, *at.text_area]]
+    assert "الطرف الثاني" in labels and "الوقائع" not in labels
+    at.selectbox(key="sample_contract").set_value("مثال مكتمل").run()
+    at.button[0].click().run()
+    assert not at.exception and at.session_state.result["status"] == "pending_approval"

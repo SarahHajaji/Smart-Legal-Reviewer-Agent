@@ -10,6 +10,7 @@ from observability import log, new_run_id
 class State(TypedDict, total=False):
     run_id: str
     role: str
+    doc_type: str
     text: str
     fields: dict
     plan: list
@@ -25,7 +26,7 @@ def after_guard(s):
     return END if s["status"] == "blocked" else "planner"
 
 def after_citations(s):
-    complete = all(s["fields"].get(f) for f in agents.FIELDS)
+    complete = all(s["fields"].get(f) for f in agents.spec(s)["required"])
     return "drafter" if complete else "finalize"
 
 def after_critic(s):
@@ -46,19 +47,19 @@ def build():
     g.add_edge("finalize", END)
     return g.compile()
 
-def run(text, role="author"):
+def run(text, role="author", doc_type="memo"):
     run_id, start = new_run_id(), time.perf_counter()
-    result = build().invoke({"run_id": run_id, "role": role, "text": text})
+    result = build().invoke({"run_id": run_id, "role": role, "text": text, "doc_type": doc_type})
     result.setdefault("metrics", {})["duration_sec"] = round(time.perf_counter() - start, 3)
     log(run_id, "finished", status=result["status"], **result["metrics"])
     return result
 
-def safe_to_approve(text) -> bool:
+def safe_to_approve(text, doc_type="memo") -> bool:
     """Re-check the human-edited text: citations must exist and no PII may be added."""
     clean = security.normalize(text)
     try:
         cites = tools.find_citations(clean)
-        return bool(cites) and not security.mask_pii(clean)[1] and "غير متحقق" not in clean \
+        return (bool(cites) or not agents.TYPES[doc_type]["citations_required"]) and not security.mask_pii(clean)[1] and "غير متحقق" not in clean \
             and all(tools.lookup_article(law, n) for n, law in cites)
     except Exception:
         return False
@@ -71,7 +72,7 @@ def approve(result, final_text, role, decision: bool):
         status = "not_approvable"
     else:
         status = "approved" if decision else "rejected"
-    if status == "approved" and not safe_to_approve(final_text):
+    if status == "approved" and not safe_to_approve(final_text, result.get("doc_type", "memo")):
         status = "not_approvable"
     diff = difflib.ndiff(result.get("draft", "").splitlines(), final_text.splitlines())
     edits = sum(line.startswith(("+ ", "- ")) for line in diff)

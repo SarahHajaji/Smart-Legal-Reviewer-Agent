@@ -15,6 +15,19 @@ A general-purpose Legal AI Review Agent.
 
 > Academic prototype. All regulations, names and cases are **synthetic** and are not real Saudi laws. Do not enter real case data.
 
+## Supported Document Types
+| Type (`--type`) | Required sections | Citations |
+|---|---|---|
+| Legal Memorandum (`memo`) | reference, dates, party, facts, grounds, requests | required |
+| Contract (`contract`) | parties, subject, obligations, payment, term | optional |
+| Legal Agreement (`agreement`) | parties, purpose, obligations, term | optional |
+| Legal Report (`report`) | subject, facts, analysis, recommendations | optional |
+| General Legal Document (`general`) | title, text | optional |
+
+Types are defined in `doctypes.py`.
+
+**Verified vs. suggested:** "verified" means only that a cited article exists in the local synthetic database. Clauses, applicability and legal correctness are not validated. AI findings are suggestions that need human review.
+
 ## User Roles (RBAC)
 | Role | Review and draft | Approve | Access |
 |---|---|---|---|
@@ -25,7 +38,7 @@ A general-purpose Legal AI Review Agent.
 Reviewer and Supervisor currently have the same permissions; they are separate so an organisation can extend them.
 
 ## Customization
-To adapt the platform: regulations in `data/regulations.json`, document fields in `agents.py` (`FIELDS`), headings in `agents.py` and `template.py`, permissions in `security.py`.
+To adapt the platform: regulations in `data/regulations.json`, document types, fields and headings in `doctypes.py`, permissions in `security.py`.
 
 ## Agents and Their Roles
 | Agent | Responsibility |

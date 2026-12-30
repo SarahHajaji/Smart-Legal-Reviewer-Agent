@@ -7,13 +7,15 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Pt
 
-HEADING = re.compile(r"^(مذكرة|أولا:|ثانيا:|ثالثا:)")
+from doctypes import DRAFT_MARK, ORDINALS
+
+HEADING = re.compile(rf"^({'|'.join(ORDINALS)}):")
 
 def label(approved: bool) -> str:
     return "معتمدة من المراجع" if approved else "مسودة غير معتمدة"
 
 def title_of(line: str, approved: bool) -> str:
-    return "مذكرة قانونية" if line.startswith("مذكرة") else line
+    return line.removesuffix(DRAFT_MARK)
 
 def to_html(draft: str, approved: bool = False) -> str:
     rows = [f"<p style='text-align:center;color:#a33'>{label(approved)}</p>"]
@@ -21,7 +23,7 @@ def to_html(draft: str, approved: bool = False) -> str:
         if not line.strip():
             continue
         text = html.escape(title_of(line, approved))
-        if line.startswith("مذكرة"):
+        if line.endswith(DRAFT_MARK):
             rows.append(f"<h2 style='text-align:center;color:#14365c'>{text}</h2>")
         elif HEADING.match(line):
             rows.append(f"<h4 style='color:#14365c;border-bottom:1px solid #14365c'>{text}</h4>")
@@ -56,7 +58,7 @@ def to_docx(draft: str, approved: bool = False) -> bytes:
     for line in draft.splitlines():
         if not line.strip():
             continue
-        title = line.startswith("مذكرة")
+        title = line.endswith(DRAFT_MARK)
         add(title_of(line, approved), 20 if title else 14, bool(HEADING.match(line)), title)
     add("اسم المراجع: ....................    التوقيع: ....................")
     out = io.BytesIO()

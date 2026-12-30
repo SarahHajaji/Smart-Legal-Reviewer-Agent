@@ -5,27 +5,44 @@ from datetime import date
 from difflib import SequenceMatcher
 
 import brain, llm, security, tools
+from doctypes import DRAFT_MARK, ORDINALS, TYPES
 from observability import log, traced
 
 FIELDS = ["رقم المرجع", "تاريخ المذكرة", "تاريخ الواقعة", "الطرف المعني", "الوقائع", "الأسانيد", "الطلبات"]
 SPELLING = {"الى": "إلى", "هاذا": "هذا", "هذة": "هذه", "اللذي": "الذي", "لاكن": "لكن",
             "انشاء الله": "إن شاء الله", "مسؤلية": "مسؤولية", "إستلم": "استلم"}
+def spec(fields_or_state) -> dict:
+    return TYPES[fields_or_state.get("_type") or fields_or_state.get("doc_type") or "memo"]
+
 AR = r"\u0621-\u064A"
 MAX_REVISIONS = 2
 
-def parse(text: str) -> dict:
+def parse(text: str, doc_type: str = "memo") -> dict:
+    names = TYPES[doc_type]["fields"]
     fields, current = {}, None
     for line in text.splitlines():
-        m = re.match(rf"\s*({'|'.join(FIELDS)})\s*:\s*(.*)", line)
+        m = re.match(rf"\s*({'|'.join(names)})\s*:\s*(.*)", line)
         if m:
             current = m[1]
             fields[current] = m[2].strip()
         elif current and line.strip():
             fields[current] = f"{fields[current]}\n{line.strip()}".strip()
+    if doc_type == "general" and "نص المستند" not in fields:
+        fields["نص المستند"] = text.strip()
+        fields.setdefault("عنوان المستند", "مستند قانوني")
     return fields
 
+def values(fields):
+    return {k: v for k, v in fields.items() if k != "_type"}
+
 def check_completeness(text, fields):
-    return [f"Missing field: {f}" for f in FIELDS if not fields.get(f)]
+    kind = spec(fields)
+    issues = [f"Missing field: {f}" for f in kind["required"] if not fields.get(f)]
+    issues += [f"Recommended section missing: {f}" for f in kind["recommended"] if not fields.get(f)]
+    parties = [fields.get(p) for p in kind["parties"] if fields.get(p)]
+    if len(parties) != len(set(parties)):
+        issues.append("Both parties have the same name")
+    return issues
 
 def check_dates(text, fields):
     issues, parsed = [], {}
@@ -34,7 +51,7 @@ def check_dates(text, fields):
             parsed[raw] = date(*map(int, raw.split("-")))
         except ValueError:
             issues.append(f"Invalid date: {raw}")
-    memo, incident = (parsed.get(fields.get(k)) for k in ("تاريخ المذكرة", "تاريخ الواقعة"))
+    memo, incident = (parsed.get(fields.get(k)) for k in (spec(fields)["date"], "تاريخ الواقعة"))
     if memo and incident and incident > memo:
         issues.append("Incident date is after the memo date")
     for raw in re.findall(r"\d{4}-\d{1,2}-\d{1,2}", fields.get("الوقائع", "")):
@@ -44,11 +61,12 @@ def check_dates(text, fields):
 
 def check_names(text, fields):
     issues = []
-    body = fields.get("الوقائع", "") + " " + fields.get("الطلبات", "")
-    for name in fields.get("الطرف المعني", "").split():
+    body = " ".join(fields.get(k, "") for k in spec(fields)["body"])
+    for name in " ".join(fields.get(p, "") for p in spec(fields)["parties"]).split():
         for word in set(re.findall(rf"[{AR}]+", body)):
-            if len(name) >= 4 and word != name and word[0] == name[0] \
-                    and SequenceMatcher(None, name, word).ratio() >= 0.75:
+            a, b = name.removeprefix("ال"), word.removeprefix("ال")  # the article inflates similarity
+            if len(name) >= 4 and a and b and a != b and a[0] == b[0] \
+                    and SequenceMatcher(None, a, b).ratio() >= 0.75:
                 issues.append(f"Possible mismatch in party name: {word} / {name}")
     return issues
 
@@ -64,7 +82,7 @@ def sentences(text):
 
 def check_repetition(text, fields):
     seen, issues = set(), []
-    for s in sentences("\n".join(fields.values()) or text):
+    for s in sentences("\n".join(values(fields).values()) or text):
         if s in seen:
             issues.append(f"Repeated sentence: {s[:40]}")
         seen.add(s)
@@ -83,6 +101,8 @@ def guard(state):
     errors = security.validate_input(text)
     if not security.allowed(state.get("role"), "review"):
         errors.append("Insufficient permission")
+    if state.get("doc_type", "memo") not in TYPES:
+        errors.append("Unknown document type")
     if isinstance(text, str) and security.detect_injection(security.normalize(text)):
         errors.append("Prompt injection attempt detected")
     if errors:
@@ -90,7 +110,7 @@ def guard(state):
         return {"status": "blocked", "issues": errors}
     clean, masked = security.mask_pii(security.normalize(text))
     log(state["run_id"], "pii_masked", count=masked)
-    return {"text": clean, "fields": parse(clean), "status": "running", "revisions": 0}
+    return {"text": clean, "fields": {**parse(clean, state.get("doc_type", "memo")), "_type": state.get("doc_type", "memo")}, "status": "running", "revisions": 0}
 
 @traced
 def planner(state):
@@ -98,7 +118,7 @@ def planner(state):
     plan = ["completeness", "spelling", "repetition"]
     if re.search(r"\d{4}-\d", state["text"]):
         plan.append("dates")
-    if state["fields"].get("الطرف المعني"):
+    if any(state["fields"].get(p) for p in spec(state)["parties"]):
         plan.append("names")
     if "مبلغ" in state["text"]:
         plan.append("amounts")
@@ -116,8 +136,8 @@ def reviewer(state):
     for step in state["plan"]:
         issues += CHECKS[step](state["text"], state["fields"])
     data = brain.think(state, "reviewer",
-                       'أنت مراجع قانوني. اذكر التناقضات والنواقص الموضوعية فقط. الشكل: {"findings": []}',
-                       brain.mask_name(state, "\n".join(f"{k}: {v}" for k, v in state["fields"].items())))
+                       f'نوع المستند: {spec(state)["title"]}. ' 'أنت مراجع قانوني. اذكر التناقضات والنواقص الموضوعية فقط. الشكل: {"findings": []}',
+                       brain.mask_name(state, "\n".join(f"{k}: {v}" for k, v in values(state["fields"]).items())))
     issues += [f"Reviewer: {f}" for f in brain.as_list(data, "findings")]
     return {"issues": issues}
 
@@ -154,14 +174,15 @@ def citation_verifier(state):
         close = [name for name in known if not r["verified"] and name.startswith(r["law"])]
         if close:
             issues.append(f"Did you mean «{close[0]}»? Write the full law name")
-    if not results:
+    if not results and spec(state)["citations_required"]:
         issues.append("No citation found in the required format")
     return {"citations": results, "issues": state["issues"] + issues}
 
 @traced
 def drafter(state):
     """Builds the memo from the approved template; on retries, applies the critic's feedback."""
-    fields = dict(state["fields"])
+    kind = spec(state)
+    fields = values(state["fields"])
     if state.get("feedback"):  # reflection: fix spelling and remove repeated sentences
         for key, value in fields.items():
             for wrong, right in SPELLING.items():
@@ -174,17 +195,17 @@ def drafter(state):
                 seen.add(norm)
             fields[key] = "".join(kept).strip()
     notes = state.get("feedback") or []
-    for key in ("الوقائع", "الطلبات"):
+    for key in (k for k in kind["body"] if k != "الأسانيد" and fields.get(k)):
         fields[key] = brain.rewrite(state, fields[key], notes)
     for c in state["citations"]:
         if not c["verified"]:
             pattern = rf"(المادة\s*\(?\s*{c['article']}\s*\)?\s*من\s+{re.escape(c['law'])})"
             fields = {k: re.sub(pattern, r"\1 [غير متحقق]", v) for k, v in fields.items()}
-    draft = (f"مذكرة (مسودة أولية غير معتمدة)\nرقم المرجع: {fields['رقم المرجع']}\n"
-             f"التاريخ: {fields['تاريخ المذكرة']}\nالطرف المعني: {fields['الطرف المعني']}\n\n"
-             f"أولا: الوقائع (بتاريخ {fields['تاريخ الواقعة']})\n{fields['الوقائع']}\n\n"
-             f"ثانيا: الأسانيد النظامية\n{fields['الأسانيد']}\n\nثالثا: الطلبات\n{fields['الطلبات']}\n")
-    return {"draft": draft}
+    lines = [kind["title"] + DRAFT_MARK] + [f"{k}: {fields[k]}" for k in kind["head"]]
+    sections = [k for k in kind["fields"] if k not in kind["head"] and fields.get(k)]
+    for ordinal, name in zip(ORDINALS, sections):
+        lines += ["", f"{ordinal}: {name}", fields[name]]
+    return {"draft": "\n".join(lines) + "\n"}
 
 @traced
 def critic(state):
@@ -203,9 +224,9 @@ def finalize(state):
     """Output filter and the status the human sees."""
     draft, leaked = security.mask_pii(state.get("draft", ""))
     cites = state.get("citations", [])
-    blocked = not draft or leaked or spelling_errors(draft) or check_repetition(draft, {}) or not cites \
+    blocked = not draft or leaked or spelling_errors(draft) or check_repetition(draft, {}) or (spec(state)["citations_required"] and not cites) \
         or any(not c["verified"] for c in cites)
-    accuracy = round(100 * sum(c["verified"] for c in cites) / len(cites)) if cites else 0
+    accuracy = round(100 * sum(c["verified"] for c in cites) / len(cites)) if cites else None
     return {"draft": draft, "status": "needs_fix" if blocked else "pending_approval",
             "metrics": {"issues_found": len(state["issues"]), "citation_accuracy_pct": accuracy,
                         "revisions": state["revisions"]}}
