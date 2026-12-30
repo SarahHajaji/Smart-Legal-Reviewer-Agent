@@ -15,7 +15,7 @@ def spec(fields_or_state) -> dict:
     return TYPES[fields_or_state.get("_type") or fields_or_state.get("doc_type") or "memo"]
 
 AR = r"\u0621-\u064A"
-MAX_REVISIONS = 2
+MAX_REVISIONS = 1
 
 def parse(text: str, doc_type: str = "memo") -> dict:
     names = TYPES[doc_type]["fields"]
