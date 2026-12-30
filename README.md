@@ -1,5 +1,7 @@
 # Mudhakkira | مساعد مراجعة وصياغة المذكرات القانونية
 
+**Live demo:** https://smart-legal-reviewer-agent-s.streamlit.app/
+
 ## Project Overview
 **Problem:** reviewing legal memos by hand is slow, and it is easy to miss incomplete data, inconsistent names or dates, wrong citations, spelling errors, repetition and contradictions.
 **Target users:** public prosecution members and legal trainees.
