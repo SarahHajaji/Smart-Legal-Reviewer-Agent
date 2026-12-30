@@ -4,6 +4,7 @@ from pathlib import Path
 import streamlit as st
 
 import observability
+import security
 import tools
 from agents import FIELDS, parse
 from graph import approve, run
@@ -11,7 +12,7 @@ from main import load_env
 from template import to_docx, to_html
 
 load_env()
-st.set_page_config(page_title="مساعد المذكرات", page_icon=None)
+st.set_page_config(page_title="مراجعة المستندات القانونية", page_icon=None)
 try:  # Streamlit Cloud secrets
     for key, value in st.secrets.items():
         os.environ.setdefault(key, str(value))
@@ -22,16 +23,18 @@ st.markdown("""<style>
 .stApp{direction:rtl;text-align:right} [data-testid=stExpander],[data-testid=stMetric]{direction:ltr;text-align:left} code,pre{direction:ltr}
 .hero{background:linear-gradient(120deg,#0f2a47,#1f5c8b);color:#fff;padding:24px;border-radius:14px;margin-bottom:16px}
 .hero h1{color:#fff;font-size:1.7rem;margin:0;padding:0}
-</style><div class="hero"><h1>مساعد مراجعة وصياغة المذكرات</h1>
-<div>مراجعة، تحقق من الإحالات، ثم مسودة يعتمدها العضو المسؤول</div></div>""", unsafe_allow_html=True)
+</style><div class="hero"><h1>منصة مراجعة المستندات القانونية</h1>
+<div>مراجعة، تحقق من الإحالات، وتحسين الصياغة، ثم اعتماد بشري للمسودة</div></div>""", unsafe_allow_html=True)
 if not os.getenv("LLM_API_KEY"):
     st.error("أضف LLM_API_KEY لتشغيل الوكلاء")
     st.stop()
-role = "prosecutor"
+code = st.sidebar.text_input("رمز المراجع أو المشرف (اختياري)", type="password")
+role = next((r for r in security.ROLE_CODES if security.authenticate(r, code)), "author")
+st.sidebar.caption(f"Role: {role.title()}")
 
 long_fields = {"الوقائع", "الأسانيد", "الطلبات"}
-SAMPLES = {"": None, " استيلاء على مال": "good", "احتيال استثماري": "fraud",
-           "جرائم رقمية": "digital", "مستند مزور وبيانات شخصية": "forgery",
+SAMPLES = {"": None, "نزاع على مبلغ": "good", "نزاع استثماري": "fraud",
+           "استخدام حساب رقمي": "digital", "مستند معدل وبيانات شخصية": "forgery",
            "فيها أخطاء وإحالة غير صحيحة": "errors", "هجوم حقن تعليمات": "injection"}
 
 def load_sample():
@@ -102,13 +105,15 @@ if result:
         if status != "pending_approval":
             st.warning("زر الاعتماد مقفل: توجد إحالة غير متحققة أو لا توجد إحالة. "
                        "صحح خانة الأسانيد ثم اضغط «راجع وصغ المسودة» من جديد.")
-        if st.button("اعتماد المذكرة", type="primary", disabled=status != "pending_approval"):
+        if not security.allowed(role, "approve"):
+            st.info("الاعتماد متاح للمراجع أو المشرف فقط. أدخل الرمز في الشريط الجانبي.")
+        if st.button("اعتماد المستند", type="primary", disabled=status != "pending_approval" or not security.allowed(role, "approve")):
             outcome, edits = approve(result, final, role, True)
             if outcome == "approved":
                 st.session_state.approved = final
                 st.success(f"تم الاعتماد. الأسطر المعدلة: {edits}")
             else:
                 st.error("تعذر الاعتماد: النص المعدل فيه إحالة غير موجودة أو بيانات شخصية")
-        ok = st.session_state.get("approved") == final
+        ok = st.session_state.get("approved") == final and security.allowed(role, "approve")
         st.html(to_html(final, ok))
         st.download_button("تنزيل Word", to_docx(final, ok), "memo.docx")

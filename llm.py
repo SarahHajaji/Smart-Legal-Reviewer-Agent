@@ -11,7 +11,7 @@ def ask(system: str, user: str) -> str:
     req = urllib.request.Request(
         f"{base}/chat/completions", data=json.dumps(body).encode(),
         headers={"Authorization": f"Bearer {os.environ['LLM_API_KEY']}",
-                 "Content-Type": "application/json", "User-Agent": "mudhakkira/1.0"})
+                 "Content-Type": "application/json", "User-Agent": "smart-legal-reviewer/1.0"})
     for attempt in range(3):
         try:
             with urllib.request.urlopen(req, timeout=60) as r:

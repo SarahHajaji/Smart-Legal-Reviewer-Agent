@@ -1,13 +1,31 @@
-# Mudhakkira | مساعد مراجعة وصياغة المذكرات القانونية
+# Smart Legal Reviewer Agent | مراجعة وصياغة المستندات القانونية
 
 **Live demo:** https://smart-legal-reviewer-agent-s.streamlit.app/
 
 ## Project Overview
-**Problem:** reviewing legal memos by hand is slow, and it is easy to miss incomplete data, inconsistent names or dates, wrong citations, spelling errors, repetition and contradictions.
-**Target users:** public prosecution members and legal trainees.
+A general-purpose Legal AI Review Agent.
+
+**Problem:** reviewing legal documents by hand is hard: errors, contradictions, missing information, wrong legal citations and weak drafting are easy to miss.
+
+**Target users:** lawyers, legal consultants, legal researchers, law students, law firms and companies.
+
+**Example uses:** checking a memo before it is sent, verifying cited articles, reviewing a dispute summary, training law students on drafting.
+
 **Why agents:** the task has distinct steps (planning, checking, source verification, drafting, critique) with decisions and retries between them. The human stays the decision maker.
 
 > Academic prototype. All regulations, names and cases are **synthetic** and are not real Saudi laws. Do not enter real case data.
+
+## User Roles (RBAC)
+| Role | Review and draft | Approve | Access |
+|---|---|---|---|
+| Author | yes | no | default |
+| Reviewer | yes | yes | `REVIEWER_CODE` |
+| Supervisor | yes | yes | `SUPERVISOR_CODE` |
+
+Reviewer and Supervisor currently have the same permissions; they are separate so an organisation can extend them.
+
+## Customization
+To adapt the platform: regulations in `data/regulations.json`, document fields in `agents.py` (`FIELDS`), headings in `agents.py` and `template.py`, permissions in `security.py`.
 
 ## Agents and Their Roles
 | Agent | Responsibility |
@@ -26,7 +44,7 @@ With an LLM key, the Planner, Reviewer, Researcher, Drafter and Critic reason wi
 ## Architecture Diagram
 ```mermaid
 flowchart LR
-  U[Prosecutor / Trainee] --> C[CLI] --> G[LangGraph agents]
+  U[Author / Reviewer / Supervisor] --> C[CLI] --> G[LangGraph agents]
   U --> W[Streamlit app] --> G
   G --> DB[(SQLite regulations)]
   G -. masked text .-> L[Groq LLM, optional]
@@ -48,7 +66,7 @@ flowchart TD
   K -- no --> F
   F --> S{Citations verified?}
   S -- no --> N[needs_fix]
-  S -- yes --> H{Prosecutor approves?}
+  S -- yes --> H{Reviewer or Supervisor approves?}
   H -- yes --> OK[approved]
   H -- no --> NO[rejected]
 ```
@@ -57,7 +75,7 @@ flowchart TD
 ## Security & Guardrails
 Prompt injection detection (Arabic and English patterns), input validation, PII masking (ID, phone, email, IBAN), party name hidden from the LLM, RBAC, output filtering, fail-closed citation checking, human approval.
 
-Limits: pattern matching can be bypassed, and names other than the header defendant name are not masked.
+Limits: pattern matching can be bypassed, and names other than the header party name are not masked.
 
 ## Monitoring & Success Metrics
 `logs/run.jsonl` records node execution time, the plan, tool calls, errors, blocks and approvals, without document text.
@@ -93,24 +111,20 @@ Optional services: copy `.env.example` to `.env` and add your Groq key (`LLM_API
 python main.py samples/good.txt
 python main.py samples/errors.txt
 python main.py samples/injection.txt
-python main.py samples/good.txt --role trainee
+python main.py samples/good.txt --role reviewer   # asks for the access code
 python -m pytest -q
 ```
-Input headers: رقم القضية، تاريخ المذكرة، تاريخ الواقعة، المتهم، الوقائع، الأسانيد، الطلبات.
+Input headers: رقم المرجع، تاريخ المذكرة، تاريخ الواقعة، الطرف المعني، الوقائع، الأسانيد، الطلبات.
 
 ## Web App and Deployment
 `streamlit run app.py` shows the memo in a formatted right-to-left template and exports it to Word.
-To deploy on Streamlit Community Cloud, select this repository with `app.py` as the entry file and add `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`, `TAVILY_API_KEY` as secrets. The web app has no login, so anyone with the link can approve; roles are enforced only in the CLI (`--role`).
+To deploy on Streamlit Community Cloud, select this repository with `app.py` as the entry file and add `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`, `TAVILY_API_KEY` as secrets. Add `REVIEWER_CODE` and `SUPERVISOR_CODE` as secrets too. Without a valid code a visitor is an Author and cannot approve. This is a prototype access code, not full user authentication.
 
 ## Testing
 Normal flow, invalid inputs, missing field, database failure, LLM failure, prompt injection, RBAC, PII and reflection.
 
-## Related Real-World Experience
-- Singapore AGC (January 2026): in-house AI tools help prosecutors draft replies to representations and statements of facts for simple plead-guilty cases. [AGC speech](https://www.agc.gov.sg/newsroom/opening-of-the-legal-year-2026-speech-by-the-attorney-general-lucien-wong-s-c-)
-- Rotterdam District Court (March 2025): AI as a writing aid for a draft sentencing motivation, not for judicial decisions. This was a court, not a prosecution office. [Announcement](https://www.rechtspraak.nl/organisatie-en-contact/organisatie/rechtbanken/rechtbank-rotterdam/nieuws/2025/03/rechtbank-rotterdam-doet-proef-met-artificial-intelligence-als-schrijfhulp-in-een-strafvonnis)
-
 ## Future Improvements
-Approved official regulation sources with RAG and semantic checking of citations, Word/PDF input, stronger name masking, a web interface, local LLM hosting.
+Approved official regulation sources with RAG and semantic checking of citations, Word/PDF input, stronger name masking, local LLM hosting.
 
 ## SDAIA Academy
 https://github.com/SDAIAAcademy

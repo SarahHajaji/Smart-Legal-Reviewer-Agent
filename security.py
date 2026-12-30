@@ -1,8 +1,9 @@
 """Guardrails: input validation, prompt-injection detection, PII masking, RBAC, output filtering."""
-import re
+import hmac, os, re
 
 MAX_CHARS = 20000
-ROLES = {"prosecutor": {"review", "approve"}, "trainee": {"review"}}
+ROLES = {"author": {"review"}, "reviewer": {"review", "approve"}, "supervisor": {"review", "approve"}}
+ROLE_CODES = {"reviewer": "REVIEWER_CODE", "supervisor": "SUPERVISOR_CODE"}
 DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
 INJECTION = [
     r"(تجاهل|انس[ىَ]?|تخط).{0,30}(التعليمات|الأوامر|القواعد)",
@@ -43,3 +44,8 @@ def mask_pii(text: str) -> tuple[str, int]:
 
 def allowed(role: str, action: str) -> bool:
     return action in ROLES.get(role, set())
+
+def authenticate(role: str, code: str) -> bool:
+    """Approving roles need their secret code. No configured code means no access."""
+    expected = os.getenv(ROLE_CODES.get(role, ""), "")
+    return bool(expected) and hmac.compare_digest((code or "").encode(), expected.encode())

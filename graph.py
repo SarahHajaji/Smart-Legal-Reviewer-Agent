@@ -46,7 +46,7 @@ def build():
     g.add_edge("finalize", END)
     return g.compile()
 
-def run(text, role="prosecutor"):
+def run(text, role="author"):
     run_id, start = new_run_id(), time.perf_counter()
     result = build().invoke({"run_id": run_id, "role": role, "text": text})
     result.setdefault("metrics", {})["duration_sec"] = round(time.perf_counter() - start, 3)
@@ -64,7 +64,7 @@ def safe_to_approve(text) -> bool:
         return False
 
 def approve(result, final_text, role, decision: bool):
-    """Human-in-the-loop: only a prosecutor can approve a clean draft."""
+    """Human-in-the-loop: only a reviewer or supervisor can approve a clean draft."""
     if not security.allowed(role, "approve"):
         status = "denied"
     elif result["status"] != "pending_approval":

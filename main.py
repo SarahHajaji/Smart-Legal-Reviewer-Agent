@@ -1,6 +1,7 @@
-import argparse, os, sys
+import argparse, getpass, os, sys
 from pathlib import Path
 
+import security
 from graph import approve, run
 
 def load_env(path=Path(__file__).parent / ".env"):
@@ -12,10 +13,12 @@ def load_env(path=Path(__file__).parent / ".env"):
 
 def main():
     load_env()
-    p = argparse.ArgumentParser(description="مساعد مراجعة وصياغة المذكرات")
+    p = argparse.ArgumentParser(description="مراجعة وصياغة المستندات القانونية")
     p.add_argument("file")
-    p.add_argument("--role", default="prosecutor", choices=["prosecutor", "trainee", "guest"])
+    p.add_argument("--role", default="author", choices=list(security.ROLES))
     a = p.parse_args()
+    if a.role in security.ROLE_CODES and not security.authenticate(a.role, getpass.getpass("Access code: ")):
+        sys.exit("Access denied")
     try:
         text = Path(a.file).read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as e:
@@ -32,7 +35,7 @@ def main():
     path = out / "draft.txt"
     path.write_text(r["draft"], encoding="utf-8")
     print(f"\n{r['draft']}\nحفظت المسودة في {path}")
-    if r["status"] == "pending_approval" and a.role == "prosecutor":
+    if r["status"] == "pending_approval" and security.allowed(a.role, "approve"):
         answer = input("عدل الملف إن أردت ثم اكتب y للاعتماد: ").strip().lower()
         status, edits = approve(r, path.read_text(encoding="utf-8"), a.role, answer == "y")
         print("قرار المراجع:", status, "| عدد الأسطر المعدلة:", edits)

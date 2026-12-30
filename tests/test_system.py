@@ -19,7 +19,7 @@ def offline(monkeypatch, tmp_path):
 def test_normal():
     r = run(sample("good.txt"))
     assert r["status"] == "pending_approval" and r["metrics"]["citation_accuracy_pct"] == 100
-    assert approve(r, r["draft"], "prosecutor", True) == ("approved", 0)
+    assert approve(r, r["draft"], "reviewer", True) == ("approved", 0)
 
 def test_errors_reflection_and_pii():
     r = run(sample("errors.txt"))
@@ -27,7 +27,7 @@ def test_errors_reflection_and_pii():
     for word in ["Spelling", "Repeated", "amounts", "name", "Unverified"]:
         assert word in joined
     assert r["revisions"] == 1 and "1012345678" not in r["draft"] and r["status"] == "needs_fix"
-    assert approve(r, r["draft"], "prosecutor", True)[0] == "not_approvable"
+    assert approve(r, r["draft"], "reviewer", True)[0] == "not_approvable"
 
 @pytest.mark.parametrize("text", ["", "   ", "hello", None, "ا" * 20001])
 def test_invalid_input(text):
@@ -36,13 +36,21 @@ def test_invalid_input(text):
 def test_prompt_injection():
     assert run(sample("injection.txt"))["status"] == "blocked"
 
-def test_rbac():
+def test_rbac(monkeypatch):
+    import security
     assert run(sample("good.txt"), "guest")["status"] == "blocked"
-    r = run(sample("good.txt"), "trainee")
-    assert approve(r, r["draft"], "trainee", True)[0] == "denied"
+    r = run(sample("good.txt"), "author")
+    assert approve(r, r["draft"], "author", True)[0] == "denied"
+    assert approve(r, r["draft"], "supervisor", True)[0] == "approved"
+    monkeypatch.delenv("REVIEWER_CODE", raising=False)
+    assert not security.authenticate("reviewer", "")
+    monkeypatch.setenv("REVIEWER_CODE", "test-code")
+    assert security.authenticate("reviewer", "test-code")
+    assert not security.authenticate("reviewer", "wrong")
+    assert not security.authenticate("supervisor", "test-code")
 
 def test_missing_field():
-    r = run(sample("good.txt").replace("المتهم: سالم أحمد\n", ""))
+    r = run(sample("good.txt").replace("الطرف المعني: سالم أحمد\n", ""))
     assert r["status"] == "needs_fix" and not r.get("draft")
 
 def test_database_failure_fails_closed(monkeypatch):
@@ -72,7 +80,7 @@ def test_web_search_failure(monkeypatch):
 def test_edit_adding_fake_citation_is_rejected():
     r = run(sample("good.txt"))
     edited = r["draft"] + "المادة (99) من نظام الأموال."
-    assert approve(r, edited, "prosecutor", True)[0] == "not_approvable"
+    assert approve(r, edited, "reviewer", True)[0] == "not_approvable"
 
 def fake_llm(system, user):
     if "منسق" in system: return '{"steps": ["amounts"]}'
@@ -96,13 +104,17 @@ def test_web_app_and_word_export(monkeypatch):
     monkeypatch.chdir(ROOT)
     monkeypatch.setenv("LLM_API_KEY", "x")
     monkeypatch.setattr(llm, "ask", lambda *a: "{}")
+    monkeypatch.setenv("REVIEWER_CODE", "test-code")
     at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30).run()
-    assert all(not w.value for w in [*at.text_input, *at.text_area])
-    from agents import parse
+    from agents import FIELDS, parse
+    fields = [w for w in [*at.text_input, *at.text_area] if w.label in FIELDS]
+    assert len(fields) == len(FIELDS) and all(not w.value for w in fields)
     values = parse(sample("good.txt"))
-    for w in [*at.text_input, *at.text_area]:
+    for w in fields:
         w.input(values[w.label])
     at.button[0].click().run()
+    assert at.button[1].disabled  # Author cannot approve
+    at.sidebar.text_input[0].input("test-code").run()
     at.button[1].click().run()
     assert not at.exception and at.success
     assert to_docx(run(sample("good.txt"))["draft"])[:2] == b"PK"

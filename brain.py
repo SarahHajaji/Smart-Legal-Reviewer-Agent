@@ -24,18 +24,18 @@ def as_list(data, key):
     return [str(v) for v in value][:5] if isinstance(value, list) else []
 
 def mask_name(state, text):
-    name = state["fields"].get("المتهم")
-    return text.replace(name, "[المتهم]") if name else text
+    name = state["fields"].get("الطرف المعني")
+    return text.replace(name, "[الطرف]") if name else text
 
 def rewrite(state, text, feedback):
     data = think(state, "drafter",
                  'أنت صائغ قانوني. أعد صياغة النص بلغة نظامية سليمة دون إضافة أو حذف أي واقعة أو رقم '
-                 'أو إحالة، وأبق [المتهم] كما هو. الشكل: {"text": "..."}',
+                 'أو إحالة، وأبق [الطرف] كما هو. الشكل: {"text": "..."}',
                  f"الملاحظات: {feedback}\nالنص:\n{mask_name(state, text)}")
     new = data.get("text") if isinstance(data, dict) else None
     if not isinstance(new, str):
         return text
-    new = new.replace("[المتهم]", state["fields"].get("المتهم", ""))
+    new = new.replace("[الطرف]", state["fields"].get("الطرف المعني", ""))
     same = (sorted(re.findall(r"\d+", new)) == sorted(re.findall(r"\d+", text))
             and tools.find_citations(new) == tools.find_citations(text))
     if not same:  # guardrail: the model may not invent or drop facts

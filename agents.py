@@ -7,7 +7,7 @@ from difflib import SequenceMatcher
 import brain, llm, security, tools
 from observability import log, traced
 
-FIELDS = ["رقم القضية", "تاريخ المذكرة", "تاريخ الواقعة", "المتهم", "الوقائع", "الأسانيد", "الطلبات"]
+FIELDS = ["رقم المرجع", "تاريخ المذكرة", "تاريخ الواقعة", "الطرف المعني", "الوقائع", "الأسانيد", "الطلبات"]
 SPELLING = {"الى": "إلى", "هاذا": "هذا", "هذة": "هذه", "اللذي": "الذي", "لاكن": "لكن",
             "انشاء الله": "إن شاء الله", "مسؤلية": "مسؤولية", "إستلم": "استلم"}
 AR = r"\u0621-\u064A"
@@ -45,11 +45,11 @@ def check_dates(text, fields):
 def check_names(text, fields):
     issues = []
     body = fields.get("الوقائع", "") + " " + fields.get("الطلبات", "")
-    for name in fields.get("المتهم", "").split():
+    for name in fields.get("الطرف المعني", "").split():
         for word in set(re.findall(rf"[{AR}]+", body)):
             if len(name) >= 4 and word != name and word[0] == name[0] \
                     and SequenceMatcher(None, name, word).ratio() >= 0.75:
-                issues.append(f"Possible mismatch in defendant name: {word} / {name}")
+                issues.append(f"Possible mismatch in party name: {word} / {name}")
     return issues
 
 def spelling_errors(text):
@@ -98,7 +98,7 @@ def planner(state):
     plan = ["completeness", "spelling", "repetition"]
     if re.search(r"\d{4}-\d", state["text"]):
         plan.append("dates")
-    if state["fields"].get("المتهم"):
+    if state["fields"].get("الطرف المعني"):
         plan.append("names")
     if "مبلغ" in state["text"]:
         plan.append("amounts")
@@ -180,8 +180,8 @@ def drafter(state):
         if not c["verified"]:
             pattern = rf"(المادة\s*\(?\s*{c['article']}\s*\)?\s*من\s+{re.escape(c['law'])})"
             fields = {k: re.sub(pattern, r"\1 [غير متحقق]", v) for k, v in fields.items()}
-    draft = (f"مذكرة (مسودة أولية غير معتمدة)\nرقم القضية: {fields['رقم القضية']}\n"
-             f"التاريخ: {fields['تاريخ المذكرة']}\nالمتهم: {fields['المتهم']}\n\n"
+    draft = (f"مذكرة (مسودة أولية غير معتمدة)\nرقم المرجع: {fields['رقم المرجع']}\n"
+             f"التاريخ: {fields['تاريخ المذكرة']}\nالطرف المعني: {fields['الطرف المعني']}\n\n"
              f"أولا: الوقائع (بتاريخ {fields['تاريخ الواقعة']})\n{fields['الوقائع']}\n\n"
              f"ثانيا: الأسانيد النظامية\n{fields['الأسانيد']}\n\nثالثا: الطلبات\n{fields['الطلبات']}\n")
     return {"draft": draft}
