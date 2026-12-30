@@ -76,7 +76,7 @@ data/ samples/ tests/
 ```
 
 ## Technologies & AI Tools Used
-Python 3.10+, LangGraph, SQLite, pytest, Groq (OpenAI-compatible LLM API) and Tavily search (both optional). Developed with assistance from Claude (Anthropic).
+Python 3.10+, LangGraph, SQLite, pytest, Groq (OpenAI-compatible LLM API) and Tavily search (both optional).
 
 ## Installation and Setup
 ```bash
