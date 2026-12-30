@@ -36,18 +36,11 @@ def test_invalid_input(text):
 def test_prompt_injection():
     assert run(sample("injection.txt"))["status"] == "blocked"
 
-def test_rbac(monkeypatch):
-    import security
+def test_rbac():
     assert run(sample("good.txt"), "guest")["status"] == "blocked"
     r = run(sample("good.txt"), "author")
     assert approve(r, r["draft"], "author", True)[0] == "denied"
-    assert approve(r, r["draft"], "supervisor", True)[0] == "approved"
-    monkeypatch.delenv("REVIEWER_CODE", raising=False)
-    assert not security.authenticate("reviewer", "")
-    monkeypatch.setenv("REVIEWER_CODE", "test-code")
-    assert security.authenticate("reviewer", "test-code")
-    assert not security.authenticate("reviewer", "wrong")
-    assert not security.authenticate("supervisor", "test-code")
+    assert approve(r, r["draft"], "reviewer", True)[0] == "approved"
 
 def test_missing_field():
     r = run(sample("good.txt").replace("الطرف المعني: سالم أحمد\n", ""))
@@ -104,7 +97,6 @@ def test_web_app_and_word_export(monkeypatch):
     monkeypatch.chdir(ROOT)
     monkeypatch.setenv("LLM_API_KEY", "x")
     monkeypatch.setattr(llm, "ask", lambda *a: "{}")
-    monkeypatch.setenv("REVIEWER_CODE", "test-code")
     at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30).run()
     from agents import FIELDS, parse
     fields = [w for w in [*at.text_input, *at.text_area] if w.label in FIELDS]
@@ -114,7 +106,7 @@ def test_web_app_and_word_export(monkeypatch):
         w.input(values[w.label])
     at.button[0].click().run()
     assert at.button[1].disabled  # Author cannot approve
-    at.sidebar.text_input[0].input("test-code").run()
+    at.sidebar.selectbox(key="role").set_value("reviewer").run()
     at.button[1].click().run()
     assert not at.exception and at.success
     assert to_docx(run(sample("good.txt"))["draft"])[:2] == b"PK"

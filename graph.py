@@ -65,7 +65,7 @@ def safe_to_approve(text, doc_type="memo") -> bool:
         return False
 
 def approve(result, final_text, role, decision: bool):
-    """Human-in-the-loop: only a reviewer or supervisor can approve a clean draft."""
+    """Human-in-the-loop: only a reviewer can approve a clean draft."""
     if not security.allowed(role, "approve"):
         status = "denied"
     elif result["status"] != "pending_approval":

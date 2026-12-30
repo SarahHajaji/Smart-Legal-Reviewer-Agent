@@ -29,9 +29,7 @@ st.markdown("""<style>
 if not os.getenv("LLM_API_KEY"):
     st.error("أضف LLM_API_KEY لتشغيل الوكلاء")
     st.stop()
-code = st.sidebar.text_input("رمز المراجع أو المشرف (اختياري)", type="password")
-role = next((r for r in security.ROLE_CODES if security.authenticate(r, code)), "author")
-st.sidebar.caption(f"Role: {role.title()}")
+role = st.sidebar.selectbox("الدور", list(security.ROLES), format_func=str.title, key="role")
 
 def reset():
     for key in ("result", "approved"):
@@ -124,7 +122,7 @@ if result:
             st.warning("زر الاعتماد مقفل: راجع الملاحظات (حقول ناقصة أو إحالة غير متحققة). "
                        "صحح المستند ثم اضغط «راجع وصغ المسودة» من جديد.")
         if not security.allowed(role, "approve"):
-            st.info("الاعتماد متاح للمراجع أو المشرف فقط. أدخل الرمز في الشريط الجانبي.")
+            st.info("الاعتماد متاح للمراجع فقط. اختر Reviewer من الشريط الجانبي.")
         if st.button("اعتماد المستند", type="primary", disabled=status != "pending_approval" or not security.allowed(role, "approve")):
             outcome, edits = approve(result, final, role, True)
             if outcome == "approved":

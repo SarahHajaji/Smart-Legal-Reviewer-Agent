@@ -1,4 +1,4 @@
-import argparse, getpass, os, sys
+import argparse, os, sys
 from pathlib import Path
 
 import security
@@ -19,8 +19,6 @@ def main():
     p.add_argument("--role", default="author", choices=list(security.ROLES))
     p.add_argument("--type", default="memo", choices=list(TYPES))
     a = p.parse_args()
-    if a.role in security.ROLE_CODES and not security.authenticate(a.role, getpass.getpass("Access code: ")):
-        sys.exit("Access denied")
     try:
         text = Path(a.file).read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as e:

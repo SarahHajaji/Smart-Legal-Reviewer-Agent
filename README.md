@@ -29,13 +29,12 @@ Types are defined in `doctypes.py`.
 **Verified vs. suggested:** "verified" means only that a cited article exists in the local synthetic database. Clauses, applicability and legal correctness are not validated. AI findings are suggestions that need human review.
 
 ## User Roles (RBAC)
-| Role | Review and draft | Approve | Access |
-|---|---|---|---|
-| Author | yes | no | default |
-| Reviewer | yes | yes | `REVIEWER_CODE` |
-| Supervisor | yes | yes | `SUPERVISOR_CODE` |
+| Role | Review and draft | Approve |
+|---|---|---|
+| Author | yes | no |
+| Reviewer | yes | yes |
 
-Reviewer and Supervisor currently have the same permissions; they are separate so an organisation can extend them.
+The role is selected in the sidebar (or with `--role`). There is **no authentication**: this demonstrates permission enforcement, not identity verification.
 
 ## Customization
 To adapt the platform: regulations in `data/regulations.json`, document types, fields and headings in `doctypes.py`, permissions in `security.py`.
@@ -57,7 +56,7 @@ With an LLM key, the Planner, Reviewer, Researcher, Drafter and Critic reason wi
 ## Architecture Diagram
 ```mermaid
 flowchart LR
-  U[Author / Reviewer / Supervisor] --> C[CLI] --> G[LangGraph agents]
+  U[Author / Reviewer] --> C[CLI] --> G[LangGraph agents]
   U --> W[Streamlit app] --> G
   G --> DB[(SQLite regulations)]
   G -. masked text .-> L[Groq LLM, optional]
@@ -79,7 +78,7 @@ flowchart TD
   K -- no --> F
   F --> S{Citations verified?}
   S -- no --> N[needs_fix]
-  S -- yes --> H{Reviewer or Supervisor approves?}
+  S -- yes --> H{Reviewer approves?}
   H -- yes --> OK[approved]
   H -- no --> NO[rejected]
 ```
@@ -124,14 +123,14 @@ Optional services: copy `.env.example` to `.env` and add your Groq key (`LLM_API
 python main.py samples/good.txt
 python main.py samples/errors.txt
 python main.py samples/injection.txt
-python main.py samples/good.txt --role reviewer   # asks for the access code
+python main.py samples/good.txt --role reviewer
 python -m pytest -q
 ```
 Input headers: رقم المرجع، تاريخ المذكرة، تاريخ الواقعة، الطرف المعني، الوقائع، الأسانيد، الطلبات.
 
 ## Web App and Deployment
 `streamlit run app.py` shows the memo in a formatted right-to-left template and exports it to Word.
-To deploy on Streamlit Community Cloud, select this repository with `app.py` as the entry file and add `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`, `TAVILY_API_KEY` as secrets. Add `REVIEWER_CODE` and `SUPERVISOR_CODE` as secrets too. Without a valid code a visitor is an Author and cannot approve. This is a prototype access code, not full user authentication.
+To deploy on Streamlit Community Cloud, select this repository with `app.py` as the entry file and add `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`, `TAVILY_API_KEY` as secrets. The web app has no login, so any visitor can choose the Reviewer role.
 
 ## Testing
 Normal flow, invalid inputs, missing field, database failure, LLM failure, prompt injection, RBAC, PII and reflection.
