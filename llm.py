@@ -8,6 +8,8 @@ def ask(system: str, user: str) -> str:
     base = os.getenv("LLM_BASE_URL", "https://api.openai.com/v1").rstrip("/")
     body = {"model": os.getenv("LLM_MODEL", "gpt-4o-mini"),
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
+    if "gpt-oss" in body["model"]:
+        body["reasoning_effort"] = "low"
     req = urllib.request.Request(
         f"{base}/chat/completions", data=json.dumps(body).encode(),
         headers={"Authorization": f"Bearer {os.environ['LLM_API_KEY']}",
@@ -23,4 +25,4 @@ def ask(system: str, user: str) -> str:
                 wait = float(e.headers.get("retry-after"))
             except (TypeError, ValueError):
                 wait = 5 * (attempt + 1)
-            time.sleep(min(wait, 5))
+            time.sleep(min(wait, 30))
